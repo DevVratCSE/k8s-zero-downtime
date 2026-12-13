@@ -3,10 +3,8 @@
 # release-probe image: multi-stage, slim, non-root, read-only-rootfs friendly.
 #   docker build -t release-probe:dev --build-arg APP_VERSION=dev --build-arg BUILD_SHA=$(git rev-parse --short HEAD) .
 
-ARG PYTHON_IMAGE=python:3.13-slim-bookworm
-
 # ---------------------------------------------------------------- build stage
-FROM ${PYTHON_IMAGE} AS build
+FROM python:3.13-slim-bookworm AS build
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
     PIP_NO_CACHE_DIR=1 \
@@ -22,7 +20,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt \
     && rm -rf /opt/venv/lib/python*/site-packages/pip* /opt/venv/bin/pip*
 
 # -------------------------------------------------------------- runtime stage
-FROM ${PYTHON_IMAGE} AS runtime
+FROM python:3.13-slim-bookworm AS runtime
 
 ARG APP_VERSION=dev
 ARG BUILD_SHA=unknown

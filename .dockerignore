@@ -1,0 +1,6 @@
+# Build context only needs app/ (see Dockerfile). Exclude everything else.
+*
+!app/requirements.txt
+!app/release_probe/
+app/release_probe/**/__pycache__
+app/release_probe/**/*.pyc

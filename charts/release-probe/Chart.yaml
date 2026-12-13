@@ -1,0 +1,19 @@
+apiVersion: v2
+name: release-probe
+description: Zero-downtime rollout demo service (FastAPI) with probes, PDB, HPA and graceful drain.
+type: application
+# Chart version: bump when templates change.
+version: 0.1.0
+# App version: bumped automatically by .github/workflows/release.yml on tag push.
+appVersion: "0.1.0"
+kubeVersion: ">=1.27.0-0"
+home: https://github.com/DevVratCSE/k8s-zero-downtime
+sources:
+  - https://github.com/DevVratCSE/k8s-zero-downtime
+maintainers:
+  - name: Dev Vrat
+    url: https://github.com/DevVratCSE
+keywords:
+  - zero-downtime
+  - rolling-update
+  - gitops

@@ -1,0 +1,10 @@
+# Minimal Argo CD for a laptop: no HA, no Dex, insecure UI over port-forward.
+dex:
+  enabled: false
+notifications:
+  enabled: false
+applicationSet:
+  replicas: 1
+configs:
+  params:
+    server.insecure: true

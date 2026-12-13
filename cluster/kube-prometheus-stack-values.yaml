@@ -1,0 +1,23 @@
+# Small kube-prometheus-stack for kind. Picks up ServiceMonitors labelled
+# release=kube-prometheus-stack (the chart's serviceMonitor.labels default).
+alertmanager:
+  enabled: false
+grafana:
+  enabled: true
+  adminPassword: ""  # empty = chart generates one; read it from the secret
+prometheus:
+  prometheusSpec:
+    retention: 6h
+    scrapeInterval: 15s
+    resources:
+      requests:
+        cpu: 100m
+        memory: 400Mi
+kubeEtcd:
+  enabled: false
+kubeControllerManager:
+  enabled: false
+kubeScheduler:
+  enabled: false
+kubeProxy:
+  enabled: false

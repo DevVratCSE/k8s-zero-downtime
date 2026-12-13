@@ -1,0 +1,24 @@
+[project]
+name = "release-probe"
+version = "0.1.0"
+description = "Tiny FastAPI service used to demonstrate zero-downtime rollouts and rollbacks on Kubernetes."
+requires-python = ">=3.12"
+license = { text = "MIT" }
+
+[tool.ruff]
+line-length = 110
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S603", "S310"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = [
+    # Upstream TestClient transport deprecation; unrelated to this project.
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+]

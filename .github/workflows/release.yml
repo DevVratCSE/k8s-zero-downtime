@@ -1,0 +1,113 @@
+# Release pipeline (runs on a semver tag push, e.g. `git tag v1.2.0 && git push --tags`):
+#
+#   1. build   multi-arch image -> ghcr.io/<owner>/release-probe with tags
+#              1.2.0, 1.2, sha-<short>
+#   2. bump    open a PR against main that sets charts/release-probe
+#              Chart.yaml appVersion and values.yaml image.tag to 1.2.0
+#
+# Merging that PR is the deploy: Argo CD (gitops/application.yaml) tracks main
+# and rolls the new tag out. Reverting the PR is the rollback.
+#
+# Note: PRs opened with the default GITHUB_TOKEN do not trigger other
+# workflows (so `ci` will not run on the bump PR). To get CI on it, create a
+# GitHub App or fine-grained PAT and pass it as `token:` to create-pull-request.
+name: release
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write  # build provenance attestations
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+      image: ${{ steps.image.outputs.name }}
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name (GHCR requires lowercase)
+        id: image
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/release-probe" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Tags and labels
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ steps.image.outputs.name }}
+          tags: |
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha,format=short,prefix=sha-
+
+      - name: Build and push
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            APP_VERSION=${{ steps.meta.outputs.version }}
+            BUILD_SHA=${{ github.sha }}
+          provenance: true
+          sbom: true
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  bump-chart:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Bump appVersion and image tag
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          # yq (mikefarah v4) is preinstalled on GitHub-hosted Ubuntu runners.
+          yq -i '.appVersion = strenv(VERSION)' charts/release-probe/Chart.yaml
+          yq -i '.image.tag = strenv(VERSION)' charts/release-probe/values.yaml
+          git diff
+
+      - name: Open pull request
+        uses: peter-evans/create-pull-request@v7
+        with:
+          branch: release/bump-${{ needs.build.outputs.version }}
+          base: main
+          commit-message: "chore(release): deploy release-probe ${{ needs.build.outputs.version }}"
+          title: "Deploy release-probe ${{ needs.build.outputs.version }}"
+          body: |
+            Automated by `.github/workflows/release.yml` for tag `${{ github.ref_name }}`.
+
+            - image: `${{ needs.build.outputs.image }}:${{ needs.build.outputs.version }}`
+            - digest: `${{ needs.build.outputs.digest }}`
+
+            Merging this PR deploys the new version via Argo CD (GitOps).
+            To roll back after merging, revert this PR.
+          labels: release
+          delete-branch: true

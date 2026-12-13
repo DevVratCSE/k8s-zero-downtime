@@ -1,0 +1,26 @@
+release-probe {{ include "release-probe.appVersion" . }} is rolling out as "{{ include "release-probe.fullname" . }}" in namespace "{{ .Release.Namespace }}".
+
+Watch the rollout:
+  kubectl -n {{ .Release.Namespace }} rollout status deploy/{{ include "release-probe.fullname" . }}
+
+{{- if .Values.ingress.enabled }}
+
+Reach it through the ingress:
+  curl -s http://{{ default "localhost" .Values.ingress.host }}{{ .Values.ingress.path }}version
+{{- else }}
+
+Reach it with a port-forward:
+  kubectl -n {{ .Release.Namespace }} port-forward svc/{{ include "release-probe.fullname" . }} 8080:{{ .Values.service.port }}
+  curl -s http://localhost:8080/version
+{{- end }}
+
+Roll back to the previous revision:
+  helm -n {{ .Release.Namespace }} rollback {{ .Release.Name }}
+  (or: make rollback)
+
+Rollout settings: maxUnavailable={{ .Values.strategy.rollingUpdate.maxUnavailable }} maxSurge={{ .Values.strategy.rollingUpdate.maxSurge }} preStop={{ .Values.lifecycle.preStopSleepSeconds }}s drain={{ .Values.app.drainSeconds }}s grace={{ .Values.terminationGracePeriodSeconds }}s
+{{- if .Values.app.forceUnready }}
+
+WARNING: app.forceUnready=true. New pods will never become Ready; the rollout
+will stall while the old pods keep serving. Roll back with `make rollback`.
+{{- end }}

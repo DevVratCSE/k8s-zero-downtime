@@ -1,0 +1,59 @@
+# Argo CD Application: GitOps mode for release-probe.
+#
+# Argo CD renders charts/release-probe from this repository and keeps the
+# cluster in sync with Git:
+#   * deploy   = merge the PR opened by .github/workflows/release.yml
+#                (it bumps image.tag + appVersion)
+#   * rollback = `git revert` that commit (Argo CD syncs the old tag back)
+#
+# It uses a separate namespace from the imperative `make deploy` path, so the
+# two modes never fight over the same objects.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: release-probe
+  namespace: argocd
+  # Delete the app's resources when the Application is deleted.
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+  labels:
+    app.kubernetes.io/part-of: k8s-zero-downtime
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/DevVratCSE/k8s-zero-downtime
+    targetRevision: main
+    path: charts/release-probe
+    helm:
+      releaseName: release-probe
+      valueFiles:
+        - values.yaml
+      # Inline overrides for the kind demo cluster (the GHCR image is public).
+      valuesObject:
+        ingress:
+          enabled: false
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: release-probe-gitops
+  syncPolicy:
+    automated:
+      # Remove resources that disappear from Git.
+      prune: true
+      # Revert manual `kubectl edit` drift back to what Git says.
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ApplyOutOfSyncOnly=true
+    retry:
+      limit: 5
+      backoff:
+        duration: 10s
+        factor: 2
+        maxDuration: 3m
+  # Replica count may be owned by the HPA when autoscaling is enabled.
+  ignoreDifferences:
+    - group: apps
+      kind: Deployment
+      jsonPointers:
+        - /spec/replicas
+  revisionHistoryLimit: 10

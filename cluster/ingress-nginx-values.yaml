@@ -1,0 +1,26 @@
+# ingress-nginx tuned for kind: bind host ports on the control-plane node.
+controller:
+  hostPort:
+    enabled: true
+  service:
+    type: NodePort
+  nodeSelector:
+    ingress-ready: "true"
+  tolerations:
+    - key: node-role.kubernetes.io/control-plane
+      operator: Exists
+      effect: NoSchedule
+  watchIngressWithoutClass: false
+  ingressClassResource:
+    name: nginx
+    default: true
+  publishService:
+    enabled: false
+  extraArgs:
+    publish-status-address: localhost
+  # Keep upstream connections short-lived relative to the app's keep-alive (5s)
+  # so nginx never reuses a connection the app has already closed.
+  config:
+    upstream-keepalive-timeout: "4"
+  admissionWebhooks:
+    enabled: false

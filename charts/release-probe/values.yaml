@@ -1,0 +1,156 @@
+# Default values for release-probe.
+# values-dev.yaml overrides these for the local kind cluster.
+
+replicaCount: 3
+
+image:
+  # GHCR image published by .github/workflows/release.yml.
+  repository: ghcr.io/devvratcse/release-probe
+  # Empty tag means "use .Chart.AppVersion". The release workflow sets both.
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+app:
+  # Reported by /version. Defaults to the image tag when empty.
+  version: ""
+  buildSha: ""
+  # Seconds the app keeps serving (readiness = 503) after SIGTERM.
+  drainSeconds: 5
+  # Max seconds uvicorn waits for in-flight requests after the drain.
+  gracefulTimeoutSeconds: 15
+  # Demo knobs.
+  startupDelaySeconds: 0
+  # true = readiness never passes. Use it to simulate a bad release: the
+  # rollout stalls, old pods keep serving, then `make rollback`.
+  forceUnready: false
+  logLevel: info
+  extraEnv: []
+
+serviceAccount:
+  create: true
+  automount: false
+  annotations: {}
+  name: ""
+
+podAnnotations: {}
+podLabels: {}
+
+# ---- Rollout safety --------------------------------------------------------
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    # Never take a serving pod away before its replacement is Ready.
+    maxUnavailable: 0
+    # Add one new pod at a time.
+    maxSurge: 1
+
+# A new pod must stay Ready this long before it counts as available.
+minReadySeconds: 5
+# Rollout is marked failed (not rolled back) after this many seconds without progress.
+progressDeadlineSeconds: 120
+# ReplicaSets kept for `kubectl rollout undo`.
+revisionHistoryLimit: 10
+
+# Shutdown budget: preStop (5) + drainSeconds (5) + gracefulTimeoutSeconds (15) = 25 < 30.
+terminationGracePeriodSeconds: 30
+lifecycle:
+  preStopSleepSeconds: 5
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  fsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  capabilities:
+    drop: ["ALL"]
+
+containerPort: 8080
+
+probes:
+  readiness:
+    path: /readyz
+    initialDelaySeconds: 1
+    periodSeconds: 2
+    timeoutSeconds: 1
+    successThreshold: 1
+    # 2 x 2s: one slow probe under load does not flap the pod out of the Service.
+    failureThreshold: 2
+  liveness:
+    path: /healthz
+    initialDelaySeconds: 5
+    periodSeconds: 10
+    timeoutSeconds: 2
+    failureThreshold: 3
+  startup:
+    enabled: true
+    path: /healthz
+    periodSeconds: 1
+    failureThreshold: 30
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    # No CPU limit by default: throttling during a rollout causes probe timeouts.
+    memory: 128Mi
+
+service:
+  type: ClusterIP
+  port: 80
+  annotations: {}
+
+ingress:
+  enabled: false
+  className: nginx
+  annotations: {}
+  # Empty host = match any Host header (handy for kind / localhost).
+  host: ""
+  path: /
+  pathType: Prefix
+  tls: []
+
+autoscaling:
+  enabled: false
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  behavior:
+    scaleDown:
+      stabilizationWindowSeconds: 120
+
+podDisruptionBudget:
+  enabled: true
+  # Keep at least N-1 pods during voluntary disruptions (node drains).
+  maxUnavailable: 1
+
+# Spread replicas across nodes so a single node drain never takes all of them.
+topologySpread:
+  enabled: true
+  maxSkew: 1
+  topologyKey: kubernetes.io/hostname
+  whenUnsatisfiable: ScheduleAnyway
+
+serviceMonitor:
+  # Requires the prometheus-operator CRDs (kube-prometheus-stack).
+  enabled: false
+  interval: 15s
+  scrapeTimeout: 10s
+  # kube-prometheus-stack selects ServiceMonitors by its release label.
+  labels:
+    release: kube-prometheus-stack
+
+nodeSelector: {}
+tolerations: []
+affinity: {}

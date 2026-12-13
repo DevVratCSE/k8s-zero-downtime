@@ -1,0 +1,26 @@
+# Local kind cluster overrides (used by `make deploy`).
+replicaCount: 3
+
+image:
+  # Built locally and side-loaded with `kind load docker-image`.
+  repository: release-probe
+  pullPolicy: IfNotPresent
+
+app:
+  logLevel: info
+
+ingress:
+  enabled: true
+  className: nginx
+  host: ""
+
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 1
+
+resources:
+  requests:
+    cpu: 25m
+    memory: 48Mi
+  limits:
+    memory: 128Mi
